@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0f766e">
+<title>متتبع الصلوات</title>
+<style>
+:root{--bg:#eef3f4;--card:#fff;--ink:#14303a;--mute:#5b737b;--line:#d3e0e2;--on:#0f766e;--onink:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1e25;--card:#172b34;--ink:#e4f0f1;--mute:#93adb4;--line:#2a434d;--on:#2dd4bf;--onink:#06201d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Segoe UI",Tahoma,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+h1{margin:0;font-size:1.6rem}
+h2{font-size:1.1rem;margin:20px 0 8px}
+nav{display:flex;justify-content:space-between;align-items:center;margin:12px 0}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.on{background:var(--on);color:var(--onink);border-color:var(--on)}
+progress{width:100%;height:10px;accent-color:var(--on)}
+section,details.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row b{flex:1;font-size:1.15rem}
+summary{cursor:pointer;color:var(--mute);margin-top:8px}
+.z{display:block;line-height:2;width:100%;text-align:right;margin-top:6px}
+small{color:var(--mute)}.z small{display:block;text-align:left}.z.on small{color:inherit}
+#week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:.85rem}
+#week div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>متتبع الصلوات</h1>
+<nav><button id="prev">اليوم السابق</button><strong id="date"></strong><button id="next">اليوم التالي</button></nav>
+<progress id="bar" max="5"></progress>
+<div id="sum"></div>
+<div id="list"></div>
+<h2>نوافل وأذكار اليوم</h2>
+<div id="adhkar"></div>
+<section class="row" id="extra"></section>
+<h2>آخر ٧ أيام (الفروض)</h2>
+<div id="week"></div>
+<h2>نسخة احتياطية</h2>
+<div class="row"><button id="exp">حفظ نسخة</button><button id="imp">استرجاع نسخة</button><input id="file" type="file" accept=".json" hidden></div>
+<p><small id="warn"></small></p>
+</main>
+<script>
+const KEY='salah-v1';
+// [الاسم، سنة قبلية، سنة بعدية] بعدد الركعات
+const P=[['الفجر',2,0],['الظهر',4,2],['العصر',0,0],['المغرب',0,2],['العشاء',0,2]];
+const KURSI='اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ (البقرة ٢٥٥)';
+const B='بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ';
+const QUL=[[B+'قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ',3],[B+'قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِنْ شَرِّ مَا خَلَقَ ۝ وَمِنْ شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِنْ شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِنْ شَرِّ حَاسِدٍ إِذَا حَسَدَ',3],[B+'قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِنْ شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ',3]];
+const SAYYID='اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك، وأنا على عهدك ووعدك ما استطعت، أعوذ بك من شر ما صنعت، أبوء لك بنعمتك علي، وأبوء بذنبي فاغفر لي، فإنه لا يغفر الذنوب إلا أنت';
+const COMMON=[['بسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم',3],['رضيت بالله رباً، وبالإسلام ديناً، وبمحمد صلى الله عليه وسلم نبياً',3],['سبحان الله وبحمده',100]];
+const DAY=(a,n)=>[[KURSI,1],...QUL,[SAYYID,1],[a+' وأمسى الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير'.replace(' وأمسى',n),1],...COMMON];
+const AD=[['m','أذكار الصباح',DAY('أصبحنا',' وأصبح')],['e','أذكار المساء',DAY('أمسينا',' وأمسى')],['s','أذكار النوم',[[KURSI,1],...QUL,['باسمك اللهم أموت وأحيا',1],['اللهم قني عذابك يوم تبعث عبادك',3],['سبحان الله',33],['الحمد لله',33],['الله أكبر',34]]]];
+const Z=[['أستغفر الله',3],['اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام',1],['سبحان الله',33],['الحمد لله',33],['الله أكبر',33],['لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',1],[KURSI,1]];
+const EX=['صلاة الضحى','قيام الليل','الوتر'];
+let db={},day=new Date();
+const $=id=>document.getElementById(id);
+function warn(){$('warn').textContent='الحفظ التلقائي غير متاح هنا. افتح الملف في متصفح مثل Chrome، أو استخدم "حفظ نسخة".'}
+try{db=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){warn()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){warn()}}
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const rec=()=>db[key(day)]||{};
+function set(k,v){(db[key(day)]=db[key(day)]||{})[k]=v;save();draw()}
+function toggle(k,label){const b=document.createElement('button');const on=!!rec()[k];b.textContent=(on?'✓ ':'')+label;b.className=on?'on':'';b.setAttribute('aria-pressed',on);b.onclick=()=>set(k,!on);return b}
+const open={};
+function box(id,title,list,pre){
+ const r=rec(),d=document.createElement('details'),h=document.createElement('summary');
+ d.open=!!open[id];d.ontoggle=()=>open[id]=d.open;
+ h.textContent=`${title} (${list.filter((z,j)=>(r[pre+j]||0)>=z[1]).length}/${list.length})`;d.append(h);
+ list.forEach(([text,max],j)=>{
+  const k=pre+j,c=r[k]||0,b=document.createElement('button'),a=document.createElement('span'),m=document.createElement('small');
+  b.className='z'+(c>=max?' on':'');a.textContent=text;m.textContent=c+'/'+max;
+  b.append(a,m);b.onclick=()=>set(k,c>=max?0:c+1);d.append(b);
+ });
+ return d;
+}
+function draw(){
+ const r=rec();
+ $('date').textContent=day.toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'});
+ $('next').disabled=key(day)>=key(new Date());
+ const n=P.filter((_,i)=>r['f'+i]).length;
+ $('bar').value=n;$('sum').textContent=`صليت ${n} من ٥ فروض`;
+ $('list').replaceChildren(...P.map(([name,before,after],i)=>{
+  const s=document.createElement('section'),row=document.createElement('div');row.className='row';
+  const t=document.createElement('b');t.textContent=name;row.append(t,toggle('f'+i,'الفرض'));
+  if(before)row.append(toggle('b'+i,`سنة قبلية (${before})`));
+  if(after)row.append(toggle('a'+i,`سنة بعدية (${after})`));
+  const d=box(i,'أذكار بعد الصلاة',Z,'z'+i+'_');
+  s.append(row,d);return s;
+ }));
+ $('adhkar').replaceChildren(...AD.map(([id,t,l])=>{const s=document.createElement('section');s.append(box(id,t,l,id+'_'));return s}));
+ $('extra').replaceChildren(...EX.map((x,i)=>toggle('x'+i,x)));
+ $('week').replaceChildren(...[6,5,4,3,2,1,0].map(back=>{
+  const d=new Date();d.setDate(d.getDate()-back);
+  const q=db[key(d)]||{},el=document.createElement('div');
+  el.innerHTML=`${d.toLocaleDateString('ar-EG',{weekday:'short'})}<br><b>${P.filter((_,i)=>q['f'+i]).length}/5</b>`;
+  return el;
+ }));
+}
+$('prev').onclick=()=>{day.setDate(day.getDate()-1);draw()};
+$('next').onclick=()=>{day.setDate(day.getDate()+1);draw()};
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='salah-backup.json';a.click()};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text());if(!o||typeof o!=='object')throw 0;Object.assign(db,o);save();draw()}catch(x){$('warn').textContent='الملف ده مش نسخة احتياطية صالحة.'}e.target.value=''};
+draw();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
